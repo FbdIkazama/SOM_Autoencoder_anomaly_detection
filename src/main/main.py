@@ -1,61 +1,53 @@
-from minisom import MiniSom
+import SOM
+import Autoencoder
 import numpy as np
 import matplotlib.pyplot as plt
-from sklearn import datasets
-from sklearn.preprocessing import MinMaxScaler
 
-dataset_iris = datasets.load_iris()
-data_iris = dataset_iris.data
-target_iris = dataset_iris.target
-data_iris_normalized = MinMaxScaler().fit_transform(data_iris)
-labels_iris = {1:'1', 2:'2', 3:'3'}
-data = data_iris_normalized
-target = target_iris
+TRAINING_FEATURES : list[str] = SOM.TRAINING_FEATURES
 
-SOM_X_AXIS_NODES  = 8
-SOM_Y_AXIS_NODES  = 8
-SOM_N_VARIABLES  = data.shape[1]
+# Plots error distribution of both pass samples and anomaly samples
+# The correct hyperparameters must perfectly separate those curves.
+def _show_error_distribution(safe_error_score : np.ndarray, critical_error_score : np.ndarray, threshold : float) -> None:
+    plt.figure(figsize=(10, 6))
 
-ALPHA = 0.5
-DECAY_FUNC = 'linear_decay_to_zero'
-SIGMA0 = 1.5
-SIGMA_DECAY_FUNC = 'linear_decay_to_one'
-NEIGHBORHOOD_FUNC = 'triangle'
-DISTANCE_FUNC = 'euclidean'
-TOPOLOGY = 'rectangular'
-RANDOM_SEED = 123
+    plt.hist(safe_error_score, bins=50, alpha=0.6, color='blue', label='Safe Samples (PASS)')
 
-som = MiniSom(
-    SOM_X_AXIS_NODES,
-    SOM_Y_AXIS_NODES,
-    SOM_N_VARIABLES,
-    sigma=SIGMA0,
-    learning_rate=ALPHA,
-    neighborhood_function=NEIGHBORHOOD_FUNC,
-    activation_distance=DISTANCE_FUNC,
-    topology=TOPOLOGY,
-    sigma_decay_function = SIGMA_DECAY_FUNC,
-    decay_function = DECAY_FUNC,
-    random_seed=RANDOM_SEED,
-    )
+    plt.hist(critical_error_score, bins=50, alpha=0.6, color='red', label='Critical Samples')
 
-som.pca_weights_init(data)
+    plt.axvline(threshold, color='black', linestyle='dashed', linewidth=2, label=f'Threshold (95th pct): {threshold:.4f}')
 
-N_ITERATIONS = 5000
-som.train_random(data, N_ITERATIONS, verbose=True)  
+    plt.title(f'Autoencoder Reconstruction Error Distribution (Bottleneck: {Autoencoder.ENCODING_DIM})')
+    plt.xlabel('Mean Squared Error (MSE)')
+    plt.ylabel('Number of Samples')
+    plt.legend()
+    plt.xlim([0, np.percentile(critical_error_score, 99)]) # Removes outliers to better show the gaussian distributions
+    plt.show()
 
-# plot the distance map
-plt.figure(figsize=(8, 8))
-plt.pcolor(som.distance_map().T, cmap='gist_yarg') 
-plt.colorbar()
-# create the markers and colors for each class
-markers = ['o', 'x', '^']
-colors = ['C0', 'C1', 'C2']
-# plot the winning neuron for each data point
-for count, datapoint in enumerate(data):
-    # get the winner
-    w = som.winner(datapoint)  
-    # place a marker on the winning position for the sample data point
-    plt.plot(w[0]+.5, w[1]+.5, markers[target[count]-1], markerfacecolor='None',
-             markeredgecolor=colors[target[count]-1], markersize=12, markeredgewidth=2)
-plt.show()
+def main() -> None:
+    som = SOM.get_som()
+    critical_samples_df, safe_samples_df = SOM.split_samples_by_result(som)
+    autoencoder, scaler = Autoencoder.train(safe_samples_df[TRAINING_FEATURES])
+    safe_error_score : np.ndarray = Autoencoder.evaluate_anomaly_score(autoencoder, scaler, safe_samples_df[TRAINING_FEATURES])
+
+    # A threshold is calculated based on safe_samples reconstruction errors.
+    # The value is set as the 99 percentile of the safe_samples mean's reconstruction error
+    # It means that 99% of the safe samples has a reconstruction error lower than the threshold
+    threshold : float = np.percentile(safe_error_score, 99)
+
+    critical_error_score : np.ndarray = Autoencoder.evaluate_anomaly_score(autoencoder, scaler, critical_samples_df[TRAINING_FEATURES])
+    
+    anomalies_mask : np.ndarray = critical_error_score > threshold   # Creates a boolean mask which is True only if error > threshold
+    anomalous_models = critical_samples_df[anomalies_mask]['MODEL'].value_counts() 
+
+    _show_error_distribution(safe_error_score, critical_error_score, threshold)
+
+    with open("autoencoder_firstDataset_results.txt","w") as fd:
+        print(f"Analyzed crytical samples: {len(critical_error_score)}")
+        print(f"Found anomalies by autoencoder: {np.sum(anomalies_mask)}")
+
+        print("TOP MODELS LABELED AS ANOMALY: \n", anomalous_models.head(10).to_string())
+
+    SOM.extract_critical_samples(critical_samples_df)
+
+if __name__ == '__main__':
+    main()
