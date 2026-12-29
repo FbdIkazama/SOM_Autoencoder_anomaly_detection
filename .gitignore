@@ -8,6 +8,7 @@ pycache/
 .vscode/
 .github/
 
+src/test
 src/resources/*
 !src/resources/.gitkeep
 *.pkl
