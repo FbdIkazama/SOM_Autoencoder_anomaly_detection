@@ -1,0 +1,16 @@
+.env
+.venv/
+
+pycache/
+*.py[cod]
+.pytest_cache/
+
+.vscode/
+.github/
+
+src/resources/*
+!src/resources/.gitkeep
+*.pkl
+*.txt
+
+src/test/
