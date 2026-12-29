@@ -22,7 +22,7 @@ A two-stage unsupervised/semi-supervised anomaly detection pipeline combining a 
 ## Requirements
 
 * **Python:** 3.9+
-* **Dependencies:** Listed in `requirements.txt` (`numpy`, `pandas`, `matplotlib`, `scikit-learn`, `minisom`, `tensorflow`, `keras`, `python-dotenv`, `python-calamine`).
+* **Dependencies:** `numpy`, `pandas`, `matplotlib`, `scikit-learn`, `minisom`, `tensorflow`, `keras`, `python-dotenv`, `python-calamine`.
 
 ## Project Structure
 
